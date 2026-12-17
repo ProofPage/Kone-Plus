@@ -36,6 +36,7 @@
   'use strict';
 
   const host = location.hostname.replace(/^www\./, '');
+  const IS_KONE = host === 'kone.gg';
 
   function domReady(fn) {
     if (document.readyState !== 'loading') fn();
@@ -191,7 +192,7 @@
           const id = x.pathname.match(/^\/s\/([^/]+)/)?.[1];
           if (id) return 'https://mypikpak.com/s/' + id;
         }
-        if ((x.hostname === 'mega.nz' && /^#(?:!|F!|P!)/.test(x.hash)) || x.hostname === 'jstrieb.github.io') {
+        if ((x.hostname === 'mega.nz' && x.hash) || x.hostname === 'jstrieb.github.io') {
           return x.origin + x.pathname + x.hash;
         }
         return x.origin + x.pathname;
@@ -261,9 +262,6 @@
         }
       } catch (e) {}
       const g = getPwList(); if (Array.isArray(g)) out.push(...g);
-      for (const list of Object.values(chMap)) {
-        if (Array.isArray(list)) out.push(...list);
-      }
       return [...new Set(out.filter(Boolean))];
     }
 
@@ -294,7 +292,7 @@
         pws.forEach((pw, i) => {
           const item = document.createElement('div');
           item.className = 'b64dpm-item';
-          item.innerHTML = `<span class="b64dpm-num">${i + 1}</span><span class="b64dpm-pw">${pw}</span><button class="b64dpm-del" title="삭제">✕</button>`;
+          item.innerHTML = `<span class="b64dpm-num">${i + 1}</span><span class="b64dpm-pw">${esc(pw)}</span><button class="b64dpm-del" title="삭제">✕</button>`;
           item.querySelector('.b64dpm-del').addEventListener('click', () => {
             savePwList((getPwList() || []).filter((_, j) => j !== i));
             renderList(listEl);
@@ -415,7 +413,7 @@
           (map[selCh]||[]).forEach((pw, i) => {
             const row = document.createElement('div');
             row.className = 'b64dpm-item';
-            row.innerHTML = `<span class="b64dpm-pw">${pw}</span><button class="b64dpm-del" title="삭제">✕</button>`;
+            row.innerHTML = `<span class="b64dpm-pw">${esc(pw)}</span><button class="b64dpm-del" title="삭제">✕</button>`;
             row.querySelector('.b64dpm-del').addEventListener('click', () => {
               const m = getChannelPwMap(); m[selCh] = (m[selCh]||[]).filter((_, j) => j !== i);
               if (!m[selCh].length) delete m[selCh]; saveChannelPwMap(m); renderChannel();
@@ -468,7 +466,7 @@
        [돋보기] 와 [해] 사이에 정확히 버튼 삽입
     ================================================================ */
     function mountHeaderBtn() {
-      if (!/kone\.gg/.test(location.hostname)) return;
+      if (!IS_KONE) return;
 
       const existing = document.getElementById('b64d-header-pw-btn');
       if (existing && document.body.contains(existing)) return;
@@ -503,7 +501,7 @@
       }
     }
 
-    if (/kone\.gg/.test(location.hostname)) {
+    if (IS_KONE) {
       setInterval(mountHeaderBtn, 300);
     }
 
@@ -684,7 +682,7 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
     }
 
     const B64_MATCH_RE = new RegExp(`[A-Za-z0-9+/\\-_]{${MIN_B64},}={0,2}`, 'g');
-    const URL_RE = /((?:https?:\/\/|www\.)(?:(?!https?:\/\/)[^\s<>"'()ᄀ-ᇿ　-㿿぀-ヿ㄰-㆏㐀-䶿一-鿿ꥠ-꥿가-퟿豈-﫿＀-￯])+)/gi;
+    const URL_RE = /((?:https?:\/\/|www\.)(?:(?!https?:\/\/)[^\s<>"'ᄀ-ᇿ　-㿿぀-ヿ㄰-㆏㐀-䶿一-鿿ꥠ-꥿가-퟿豈-﫿＀-￯])+)/gi;
 
     function findAllMatches(raw) {
       const hits = [];
@@ -994,7 +992,7 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       let h = '';
       try { h = new URL(url).hostname; } catch (e) { h = trimmed; }
 
-      if (/kone\.gg$/.test(h)) {
+      if (/^(?:[^/]+\.)?kone\.gg$/i.test(h)) {
         const a = document.createElement('a');
         a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
         a.setAttribute(DONE_ATTR, ''); a.textContent = trimmed;
@@ -1079,8 +1077,12 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       for (const mt of matches) {
         if (mt.index > last) appendText(text.slice(last, mt.index));
         let url = mt.raw;
-        const trail = (url.match(/[.,;:!?)\]}'"]+$/) || [''])[0];
-        if (trail) url = url.slice(0, -trail.length);
+        let trail = '';
+        while (url && /[.,;:!?)\]}'"]/.test(url.slice(-1))) {
+          if (url.endsWith(')') && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length) break;
+          trail = url.slice(-1) + trail;
+          url = url.slice(0, -1);
+        }
         nodes.push(makeLinkCard(url));
         if (trail) appendText(trail);
         last = mt.end;
@@ -1216,7 +1218,7 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
           const href = a.href || '';
           let h = '';
           try { h = new URL(href).hostname; } catch (e) { return; }
-          if (/kone\.gg$/.test(h)) return;
+          if (/^(?:[^/]+\.)?kone\.gg$/i.test(h)) return;
 
           if (PW_SITES[h] || PW_SITES[h.replace(/^www\./, '')] || h === 'docs.google.com' || h === 'drive.google.com') {
             const card = makeLinkCard(href);
@@ -1232,7 +1234,7 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
 
     function getContentRoots() {
       if (/kone\.gg\/s\/[^/]+(?:\/[^/]+)?\/write/.test(location.href)) return new Set();
-      const selectors = ['#post-article', '#post-comment', '.article-body', 'div.fr-view.article-content', 'p.text-sm.whitespace-pre-wrap'];
+      const selectors = ['#post-article', '#post-comment', '.article-body', 'div.fr-view.article-content', 'p.text-sm.whitespace-pre-wrap', 'div.overflow-hidden.text-sm.whitespace-pre-wrap'];
       const s = new Set();
       for (const sel of selectors) {
         document.querySelectorAll(sel).forEach(el => {
@@ -1282,14 +1284,14 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       const cur = location.href;
       if (cur !== _lastUrl) {
         _lastUrl = cur;
-        if (/kone\.gg/.test(location.hostname)) {
+        if (IS_KONE) {
           processedRaws.clear();
           mountHeaderBtn();
           schedule();
         }
       }
     }
-    if (/kone\.gg/.test(location.hostname)) {
+    if (IS_KONE) {
       window.addEventListener('popstate', onUrlChange);
       ['pushState', 'replaceState'].forEach(method => {
         const orig = history[method];
@@ -1366,7 +1368,7 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
           const t = normText(el.textContent);
           if (t && t.length < 120 && patterns.some(p => p.test(t))) return t;
         }
-        if (document.querySelectorAll) {
+        if (typeof document !== 'undefined' && document.querySelectorAll) {
           for (const el of document.querySelectorAll('[role="alert"], .Toastify__toast, [class*="toast"]')) {
             if (!isVisible(el)) continue;
             const t = normText(el.textContent);
