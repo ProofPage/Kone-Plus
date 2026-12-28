@@ -44,6 +44,17 @@ assert.equal(state.alive, null);
 requestSent.onload({ status: 200, responseText: '<html>files list</html>' });
 assert.equal(state.alive, true);
 
+// 1-1. Encrypted LinkEnc / PTEO links must not be scraped or marked alive.
+requestSent = null;
+context.checkLink('https://linkenc.net/#ABC-def~', card);
+assert.equal(requestSent, null);
+assert.equal(state.alive, null);
+assert.match(state.msg, /암호화 링크/);
+context.checkLink('https://pteo.paranoiaworks.mobi/d/#ABCdef~', card);
+assert.equal(requestSent, null);
+assert.equal(state.alive, null);
+assert.match(state.msg, /암호화 링크/);
+
 // 1-2. 일시적 연결 실패(onerror) 발생 시 자동 재시도 후 성공 복구 및 호스트별 동시 요청 제한 확인
 {
   const inFlight = [];

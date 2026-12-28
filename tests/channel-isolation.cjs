@@ -53,4 +53,10 @@ assert.equal(
 );
 assert.equal(unmapped._kchKey('https://mega.nz/file/abc#key'), 'https://mega.nz/file/abc#key');
 
-console.log('Channel password isolation and MEGA key normalization checks passed');
+// LinkEnc keeps the encrypted payload in the fragment; the linkenc.net router
+// strips wrap hyphens when redirecting to the PTEO decrypt page.
+const linkEncKey = unmapped._kchKey('https://linkenc.net/#ABC-def~');
+assert.equal(linkEncKey, 'https://linkenc.net/#ABCdef~');
+assert.equal(unmapped._kchKey('https://pteo.paranoiaworks.mobi/d/#ABCdef~'), linkEncKey);
+
+console.log('Channel password isolation, MEGA key normalization, and LinkEnc key checks passed');

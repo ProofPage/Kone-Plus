@@ -2,7 +2,7 @@
 
 A powerful and lightweight userscript designed for **[kone.gg](https://kone.gg/)** and supported file hosting platforms. It automatically decodes Base64-encoded links in posts and comments, provides interactive link health status cards, and automates password entry across various file sharing services.
 
-Version **3.2.3** uses direct passive HTTP GET requests to check link status and password requirements without opening destination tabs or calling fragile proprietary backend APIs. When a host only returns a JavaScript app shell or bot challenge, the card reports `확인 불가` instead of guessing that the link is alive.
+Version **3.3.0** uses direct passive HTTP GET requests to check link status and password requirements without opening destination tabs or calling fragile proprietary backend APIs. When a host only returns a JavaScript app shell or bot challenge, the card reports `확인 불가` instead of guessing that the link is alive. LinkEnc / PTEO encrypted links are detected and decrypted client-side with the saved channel password.
 
 ---
 
@@ -29,6 +29,7 @@ Version **3.2.3** uses direct passive HTTP GET requests to check link status and
   - **Global & Per-Channel Passwords**: Configure universal passwords or assign unique passcodes per channel (`# channel_name`).
   - **Mobile-Optimized UX**: Responsive modal window with horizontally scrollable pills navigation, full-width touch inputs, and no unwanted virtual keyboard popups on mobile browsers.
   - **Host Unlocking**: Detects supported password prompts and submits saved passwords. Gofile and generic adapters advance only after a new, explicit password error; a slow response is not treated as a wrong password.
+  - **Web Link Encryption (LinkEnc / PTEO)**: Recognizes `linkenc.net` encrypted links, keeps their channel association across the redirect to `pteo.paranoiaworks.mobi`, and tries saved passwords to decrypt them client-side. Decrypted destinations are shown by the page and never opened automatically.
   - UploadNow short links and redirected share URLs retain the same channel password association.
   - Download buttons are never clicked automatically. After unlocking, choose downloads manually.
 
@@ -45,6 +46,7 @@ Version **3.2.3** uses direct passive HTTP GET requests to check link status and
 | **Workupload** | `workupload.com` | Direct file status check (bot challenges show `확인 불가`), automated password form submission |
 | **Transfer.it** | `transfer.it` | Direct response check (JS-only shell shows `확인 불가`), dialog password auto-entry |
 | **Link Lock** | `jstrieb.github.io` | Encrypted-link status badge, client-side password decrypt retry |
+| **LinkEnc (PTEO)** | `linkenc.net`, `pteo.paranoiaworks.mobi` | Encrypted-link status badge, client-side password decrypt auto-entry |
 | **UploadNow** | `uploadnow.io` | Direct folder/expired check, password autofill |
 | **Google Docs / Drive** | `docs.google.com`, `drive.google.com` | Direct missing-file & permission detection |
 
@@ -70,6 +72,7 @@ node tests/direct-status.cjs
 node tests/link-parsing.cjs
 node tests/link-status.cjs
 node tests/channel-isolation.cjs
+node tests/linkenc-retry.cjs
 node tests/password-attempts.cjs
 node tests/linklock-retry.cjs
 node tests/manual-download.cjs

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Kone Plus
 // @namespace    https://github.com/ProofPage/Kone-Plus
-// @version      3.2.3
-// @description  Base64 decoder for kone.gg and password auto-fill for file hosts (kio, mega, pikpak, gofile, transfer, etc.)
+// @version      3.3.0
+// @description  Base64 decoder for kone.gg and password auto-fill for file hosts (kio, mega, pikpak, gofile, transfer, linkenc, etc.)
 // @author       Page
 // @homepageURL  https://github.com/ProofPage/Kone-Plus
 // @supportURL   https://github.com/ProofPage/Kone-Plus/issues
@@ -21,6 +21,9 @@
 // @match        *://mypikpak.com/*
 // @match        *://www.mypikpak.com/*
 // @match        *://jstrieb.github.io/*
+// @match        *://linkenc.net/*
+// @match        *://*.linkenc.net/*
+// @match        *://pteo.paranoiaworks.mobi/*
 // @match        *://docs.google.com/*
 // @match        *://drive.google.com/*
 // @run-at       document-start
@@ -28,6 +31,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @connect      *
 // @license      MIT
 // ==/UserScript==
@@ -104,6 +108,11 @@
         errorSel: '.error.red-border, .error',
         retryText: /try again|다시\s*시도/i,
         mode: 'linklock', triggerDelay: 800,
+      },
+      'pteo.paranoiaworks.mobi': {
+        inputSel: 'input[name="password"]',
+        btnSel: 'input[type="button"][value="Decrypt Link"], input.btnLight[onclick*="doDecryption"]',
+        mode: 'linkenc', triggerDelay: 800,
       },
     };
 
@@ -184,6 +193,10 @@
       try {
         const x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u);
         const xh = x.hostname.replace(/^www\./, '');
+        if (xh === 'linkenc.net' || (xh === 'pteo.paranoiaworks.mobi' && /^\/d(?:\/|$)/.test(x.pathname))) {
+          const hash = x.hash.replace(/-/g, '');
+          if (hash) return 'https://linkenc.net/' + hash;
+        }
         if (xh === 'uploadnow.io') {
           const id = x.pathname.match(/^\/f\/([^/]+)/)?.[1] ||
             (/^\/(?:[a-z]{2}\/)?share\/?$/.test(x.pathname) ? x.searchParams.get('utm_source') : null);
@@ -942,6 +955,10 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
         setLinkState(cardEl, null, h + ' · 암호화 링크 (만료 미확인)');
         return;
       }
+      if ((h === 'linkenc.net' || h === 'pteo.paranoiaworks.mobi') && new URL(url).hash) {
+        setLinkState(cardEl, null, 'linkenc.net · 암호화 링크 (만료 미확인)');
+        return;
+      }
 
       if (_linkRequests.has(url)) {
         _linkRequests.get(url).add(cardEl);
@@ -1344,7 +1361,8 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
     ================================================================ */
     const siteCfg = (
       (host === 'uploadnow.io' && !/^\/(?:f\/|(?:[a-z]{2}\/)?share(?:\/|$))/.test(location.pathname)) ||
-      (host === 'mypikpak.com' && !/^\/s\//.test(location.pathname))
+      (host === 'mypikpak.com' && !/^\/s\//.test(location.pathname)) ||
+      (host === 'pteo.paranoiaworks.mobi' && !/^\/d(?:\/|$)/.test(location.pathname))
     ) ? null : PW_SITES[host];
     if (siteCfg) {
       function normText(t) { return String(t||'').replace(/\s+/g,' ').trim(); }
@@ -1651,6 +1669,88 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
             if (!getInputEl(siteCfg.inputSel) && !findRetryButton()) break;
           }
         }, siteCfg.triggerDelay || 800);
+      }
+
+      // LINKENC (Web Link Encryption / PTEO) 모드
+      if (siteCfg.mode === 'linkenc') {
+        const PAGE_WIN = (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+        const nativeAlert = PAGE_WIN.alert;
+        let intercepting = false;
+        let lastAlert = '';
+        try {
+          PAGE_WIN.alert = function (msg) {
+            const s = String(msg || '');
+            if (intercepting && /incorrect password|corrupted data/i.test(s)) {
+              lastAlert = s;
+              return;
+            }
+            return nativeAlert.apply(this, arguments);
+          };
+        } catch (e) {}
+
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const getBtn = () => {
+          const el = document.querySelector(siteCfg.btnSel);
+          return el && isVisible(el) ? el : null;
+        };
+        const isUnlocked = () => {
+          const cont = document.querySelector('#decryptedLinkCont');
+          if (!cont || !isVisible(cont)) return false;
+          return [...document.querySelectorAll('#decryptedLink a[href]')].some(a => (a.getAttribute('href') || '').trim());
+        };
+        const isWorking = () => {
+          const sp = document.querySelector('#spinnerSmall');
+          return !!(sp && isVisible(sp));
+        };
+
+        (async function runLinkEnc() {
+          const pws = getEffectivePwList().filter(Boolean);
+          try {
+            await pause(siteCfg.triggerDelay || 800);
+            const readyDeadline = Date.now() + 15000;
+            while (Date.now() < readyDeadline) {
+              const cur = getInputEl(siteCfg.inputSel);
+              const argonReady = !PAGE_WIN.initArgon ||
+                !!(PAGE_WIN.ArgonRuntime && PAGE_WIN.ArgonRuntime._argon2_hash);
+              if (cur && !cur.disabled && argonReady) break;
+              await pause(200);
+            }
+            const initial = getInputEl(siteCfg.inputSel);
+            const argonReady = !PAGE_WIN.initArgon ||
+              !!(PAGE_WIN.ArgonRuntime && PAGE_WIN.ArgonRuntime._argon2_hash);
+            if (!initial || initial.disabled || !argonReady || !pws.length || initial.value || isUnlocked()) return;
+            for (const pw of pws) {
+              const input = getInputEl(siteCfg.inputSel);
+              if (!input || input.isConnected === false) return;
+              lastAlert = '';
+              setNativeValue(input, pw);
+              await pause(150);
+              const btn = getBtn();
+              if (!btn) return;
+              intercepting = true;
+              btn.click();
+              const deadline = Date.now() + 30000;
+              let result = 'pending';
+              let sawWorking = false;
+              while (Date.now() < deadline) {
+                await pause(200);
+                if (isUnlocked()) { result = 'success'; break; }
+                if (lastAlert) { result = 'error'; break; }
+                if (isWorking()) sawWorking = true;
+                else if (sawWorking) { result = 'error'; break; }
+                if (input.isConnected === false) {
+                  if (isUnlocked()) result = 'success';
+                  break;
+                }
+              }
+              intercepting = false;
+              if (result !== 'error') return;
+            }
+          } finally {
+            intercepting = false;
+            try { PAGE_WIN.alert = nativeAlert; } catch (e) {}
+          }
+        })();
       }
     }
   });
