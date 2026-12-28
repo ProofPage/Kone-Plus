@@ -10,8 +10,18 @@ const card = { setAttribute() {}, classList: { remove() {}, add() {} }, querySel
 let state;
 let requestSent;
 
+class FakeDOMParser {
+  parseFromString(html) {
+    const m = String(html).match(/<script[^>]*data-url="https:\/\/api\.kio\.ac\/v0\/collection\/get"[^>]*>([\s\S]*?)<\/script>/);
+    return {
+      querySelector: selector => selector.includes('api.kio.ac') && m ? { textContent: m[1] } : null,
+    };
+  }
+}
+
 const context = {
   URL, Date, DONE_ATTR: 'data-b64d',
+  atob, TextDecoder, Uint8Array, DOMParser: FakeDOMParser,
   _linkCheckCache: new Map(),
   _linkRequests: new Map(),
   navigator: { userAgent: 'test-agent' },
@@ -101,6 +111,12 @@ const cases = [
   ['docs.google.com', 'https://docs.google.com/document/d/1', 200, 'You need access', null, '접근 권한 필요'],
   ['kio.ac', 'https://kio.ac/c/1', 200, '컬렉션을 찾을 수 없음', false, '링크 만료'],
   ['kio.ac', 'https://kio.ac/c/1', 200, '컬렉션 다운로드', true, '링크 정상'],
+  ['kio.ac', 'https://kio.ac/c/1', 200, '<html>Malformed URL</html>', false, '링크 만료'],
+  ['gofile.io', 'https://gofile.io/d/123', 200, '<title>Gofile</title> Gofile needs JavaScript to run. Please enable it and reload the page.', null, '확인 불가 (동적 페이지)'],
+  ['transfer.it', 'https://transfer.it/t/xyz', 200, '<html><head><title>Transfer.it</title></head><body><script src="/secureboot.js"></script></body></html>', null, '확인 불가 (동적 페이지)'],
+  ['mega.nz', 'https://mega.nz/file/abc#key', 200, '<html><head><title>File on MEGA</title></head><body><div id="startholder"></div><script src="/secureboot.js"></script></body></html>', null, '확인 불가 (동적 페이지)'],
+  ['workupload.com', 'https://workupload.com/file/1', 200, 'workupload - Are you a human? Security Check Checking that you are not a robot.', null, '확인 불가 (보안 확인)'],
+  ['mypikpak.com', 'https://mypikpak.com/s/x', 200, '공유 파일을 찾을 수 없습니다 need-passcode', false, '링크 만료'],
   ['mega.nz', 'https://mega.nz/file/abc#P!key', 200, '<html>mega</html>', null, '비번 보호 링크'],
   ['mega.nz', 'https://mega.nz/file/abc#key', 200, '<html>mega</html>', true, '링크 정상'],
 ];
@@ -110,6 +126,24 @@ for (const [host, url, status, body, expectedAlive, expectedMsg] of cases) {
   assert.equal(result.alive, expectedAlive, `${host} alive mismatch`);
   assert.equal(result.msg, expectedMsg, `${host} msg mismatch`);
 }
+
+// 2-2. KIO embedded CBOR: not_found is expired, protector_not_provided needs a password
+const kioScript = (status, body) => {
+  const json = JSON.stringify({ status, body }).replace(/</g, '\\u003c');
+  return `<html><script type="application/json" data-sveltekit-fetched data-url="https://api.kio.ac/v0/collection/get">${json}</script></html>`;
+};
+const kioNotFound = context.classifyDirectResponse('kio.ac', 'https://kio.ac/c/1', {
+  status: 200,
+  responseText: kioScript(418, 'omRjb2RldGNvbGxlY3Rpb246bm90X2ZvdW5kZ21lc3NhZ2V0Y29sbGVjdGlvbiBub3QgZm91bmQ='),
+});
+assert.equal(kioNotFound.alive, false);
+assert.equal(kioNotFound.msg, '링크 만료');
+const kioProtected = context.classifyDirectResponse('kio.ac', 'https://kio.ac/c/1', {
+  status: 200,
+  responseText: kioScript(418, 'o2Rjb2RleCFjb2xsZWN0aW9uOnByb3RlY3Rvcl9ub3RfcHJvdmlkZWRnbWVzc2FnZXZwcm90ZWN0b3Igbm90IHByb3ZpZGVkZG1ldGGhZHR5cGVocGFzc3dvcmQ='),
+});
+assert.equal(kioProtected.alive, true);
+assert.equal(kioProtected.msg, '정상 (비번 필요)');
 
 // 3. 소스코드 내 GM_openInTab 미존재 확인 (자동 탭 열림 방지 보장)
 assert.doesNotMatch(source, /GM_openInTab/);

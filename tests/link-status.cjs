@@ -59,6 +59,8 @@ assert.notEqual(context._kchKey('https://uploadnow.io/en/share?utm_source=dtZbqC
 assert.equal(context._kchKey('https://kio.ac/c/test?x=1'), 'https://kio.ac/c/test');
 assert.equal(context._kchKey('https://www.mypikpak.com/s/VO12345'), context._kchKey('https://mypikpak.com/s/VO12345'));
 assert.equal(context._kchKey('https://mypikpak.com/s/VO12345/sub?s_code=1234'), 'https://mypikpak.com/s/VO12345');
+assert.equal(context._kchKey('https://www.mega.nz/file/abc#key'), context._kchKey('https://mega.nz/file/abc#key'));
+assert.equal(context._kchKey('https://mega.nz/file/abc#key'), 'https://mega.nz/file/abc#key');
 
 // 다중(2중) Base64 디코딩 검증
 const b64Start = source.indexOf('    const DEC_STRICT =');
@@ -73,4 +75,4 @@ assert.equal(
   b64Ctx.fullyDecode('aHR0cHM6Ly9teXBpa3Bhay5jb20vcy9WUDZnbW1NYW85TDNrZFVyQzk1WkZxVkRvMg=='),
   'https://mypikpak.com/s/VP6gmmMao9L3kdUrC95ZFqVDo2'
 );
-console.log(`${cases.length + 3} link status cases, 5 channel mapping checks, and 2 multi-layer Base64 checks passed`);
+console.log(`${cases.length + 3} link status cases, 7 channel mapping checks, and 2 multi-layer Base64 checks passed`);

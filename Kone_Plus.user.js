@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kone Plus
 // @namespace    https://github.com/ProofPage/Kone-Plus
-// @version      3.2.2
+// @version      3.2.3
 // @description  Base64 decoder for kone.gg and password auto-fill for file hosts (kio, mega, pikpak, gofile, transfer, etc.)
 // @author       Page
 // @homepageURL  https://github.com/ProofPage/Kone-Plus
@@ -183,17 +183,18 @@
     function _kchKey(u) {
       try {
         const x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u);
-        if (x.hostname.replace(/^www\./, '') === 'uploadnow.io') {
+        const xh = x.hostname.replace(/^www\./, '');
+        if (xh === 'uploadnow.io') {
           const id = x.pathname.match(/^\/f\/([^/]+)/)?.[1] ||
             (/^\/(?:[a-z]{2}\/)?share\/?$/.test(x.pathname) ? x.searchParams.get('utm_source') : null);
           if (id) return 'https://uploadnow.io/f/' + id;
         }
-        if (x.hostname.replace(/^www\./, '') === 'mypikpak.com') {
+        if (xh === 'mypikpak.com') {
           const id = x.pathname.match(/^\/s\/([^/]+)/)?.[1];
           if (id) return 'https://mypikpak.com/s/' + id;
         }
-        if ((x.hostname === 'mega.nz' && x.hash) || x.hostname === 'jstrieb.github.io') {
-          return x.origin + x.pathname + x.hash;
+        if ((xh === 'mega.nz' && x.hash) || xh === 'jstrieb.github.io') {
+          return 'https://' + xh + x.pathname + x.hash;
         }
         return x.origin + x.pathname;
       }
@@ -253,14 +254,17 @@
       const out = [];
       const chMap = getChannelPwMap();
       const ch = getChannelForCurrentSite();
-      if (ch) out.push(...getChannelPwList(chMap, ch));
-      try {
-        const lastRaw = GM_getValue('lastChannel', null);
-        const last = lastRaw ? JSON.parse(lastRaw) : null;
-        if (last?.ch && (!last.ts || Date.now() - last.ts < 86400000)) {
-          out.push(...getChannelPwList(chMap, last.ch));
-        }
-      } catch (e) {}
+      if (ch) {
+        out.push(...getChannelPwList(chMap, ch));
+      } else {
+        try {
+          const lastRaw = GM_getValue('lastChannel', null);
+          const last = lastRaw ? JSON.parse(lastRaw) : null;
+          if (last?.ch && (!last.ts || Date.now() - last.ts < 86400000)) {
+            out.push(...getChannelPwList(chMap, last.ch));
+          }
+        } catch (e) {}
+      }
       const g = getPwList(); if (Array.isArray(g)) out.push(...g);
       return [...new Set(out.filter(Boolean))];
     }
@@ -380,7 +384,7 @@
         if (selCh === '__new__') {
           detail.innerHTML = `
             <div class="b64dpm-chtitle">새 채널 등록</div>
-            <div class="b64dpm-input-row"><input class="b64dpm-input" id="b64-cn-code" type="text" placeholder="채널 코드 (비우면 현재: ${getChannelCode()||''})"></div>
+            <div class="b64dpm-input-row"><input class="b64dpm-input" id="b64-cn-code" type="text" placeholder="채널 코드 (비우면 현재: ${esc(getChannelCode()||'')})"></div>
             <div class="b64dpm-input-row"><input class="b64dpm-input" id="b64-cn-pw" type="text" placeholder="비번 (쉼표 구분)"><button class="b64dpm-add" id="b64-cn-btn">등록</button></div>
           `;
           const doAddCn = () => {
@@ -403,7 +407,7 @@
         } else if (selCh) {
           detail.innerHTML = `
             <div class="b64dpm-chtitle-row">
-              <span class="b64dpm-chtitle"># ${selCh}</span>
+              <span class="b64dpm-chtitle"># ${esc(selCh)}</span>
               <button class="b64dpm-del-ch" id="b64-c-delall" title="이 채널 비번 전체 삭제">채널 삭제</button>
             </div>
             <div class="b64dpm-list" id="b64-c-items"></div>
@@ -686,11 +690,23 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
 
     function findAllMatches(raw) {
       const hits = [];
-      B64_MATCH_RE.lastIndex = 0;
       const toks = [];
+
+      // A normal URL may legitimately contain a Base64-looking path or query
+      // value. Never cut a token out of an already valid URL.
+      const urlRanges = [];
+      URL_RE.lastIndex = 0;
+      let um;
+      while ((um = URL_RE.exec(raw)) !== null) {
+        urlRanges.push({ start: um.index, end: um.index + um[0].length });
+      }
+
+      B64_MATCH_RE.lastIndex = 0;
       let m;
       while ((m = B64_MATCH_RE.exec(raw)) !== null) {
-        toks.push({ index: m.index, end: m.index + m[0].length, text: m[0] });
+        const start = m.index, end = start + m[0].length;
+        if (urlRanges.some(r => start < r.end && end > r.start)) continue;
+        toks.push({ index: start, end, text: m[0] });
       }
 
       let last = 0, i = 0;
@@ -703,10 +719,20 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
         let consumed = false;
         if (j > i) {
           const seg = raw.slice(toks[i].index, toks[j].end);
-          const dec = fullyDecode(seg);
-          if (dec) {
-            hits.push({ index: toks[i].index, length: toks[j].end - toks[i].index, decoded: dec });
-            last = toks[j].end; i = j + 1; consumed = true;
+          const merged = fullyDecode(seg);
+          if (merged) {
+            const individual = toks.slice(i, j + 1).map(t => fullyDecode(t.text));
+            const allDecoded = individual.every(Boolean);
+            const completeUrl = s => /^(?:https?:\/\/|www\.)[^\s/]+(?:\.[^\s/]{1,})+(?:[/?#]\S*)?$/i.test(s);
+            const anyCompleteIndividualUrl = individual.some(d => d && completeUrl(d));
+            const mergedUrl = /(?:https?:\/\/|www\.)\S/i.test(merged);
+            // Merge only when the whitespace is wrapping a single payload.
+            // Independent complete tokens keep their separator and are decoded
+            // one by one instead of being glued together.
+            if (!allDecoded || (mergedUrl && !anyCompleteIndividualUrl)) {
+              hits.push({ index: toks[i].index, length: toks[j].end - toks[i].index, decoded: merged });
+              last = toks[j].end; i = j + 1; consumed = true;
+            }
           }
         }
         if (!consumed) {
@@ -719,6 +745,24 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
         }
       }
       return hits;
+    }
+
+    // Returns the decoded payload only when every non-whitespace character of
+    // the supplied block texts belongs to one complete Base64 token.
+    function getFullB64Merge(texts) {
+      const combined = texts.map(t => String(t || '').trim()).filter(Boolean).join('\n');
+      const stripped = combined.replace(/\s+/g, '');
+      if (stripped.length < MIN_B64) return null;
+      const isFullHit = (hits, src) => hits.length === 1 &&
+        src.slice(hits[0].index, hits[0].index + hits[0].length).replace(/\s+/g, '') === stripped;
+      let hits = findAllMatches(combined);
+      let src = combined;
+      if (!hits.length && stripped.length >= MIN_B64) {
+        hits = findAllMatches(stripped);
+        src = stripped;
+      }
+      if (!isFullHit(hits, src)) return null;
+      return { src, hit: hits[0] };
     }
 
     /* ================================================================
@@ -736,10 +780,13 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       }
 
       const text = response.responseText || '';
+      if (/checking your browser|verify you are human|just a moment|are you a human|security check/i.test(text)) {
+        return { alive: null, msg: '확인 불가 (보안 확인)' };
+      }
 
       // KIO / Kiosk
       if (['kio.ac', 'kiosk.ac'].includes(hostname)) {
-        if (/컬렉션을 찾을 수 없음|만료되었습니다|존재하지 않는 컬렉션|collection not found/i.test(text)) {
+        if (/컬렉션을 찾을 수 없음|만료되었습니다|존재하지 않는 컬렉션|collection not found|malformed url/i.test(text)) {
           return { alive: false, msg: '링크 만료' };
         }
         try {
@@ -775,9 +822,14 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
               throw new Error('Unsupported CBOR type');
             };
             const body = read();
-            if (offset === bytes.length && result.status === 418 &&
-                body.code === 'collection:protector_not_provided' && body.meta?.type === 'password') {
-              return { alive: true, msg: '정상 (비번 필요)' };
+            if (offset === bytes.length && result.status === 418) {
+              if (body.code === 'collection:protector_not_provided' && body.meta?.type === 'password') {
+                return { alive: true, msg: '정상 (비번 필요)' };
+              }
+              if (/^collection:(?:not_found|invalid)/.test(String(body.code || ''))) {
+                return { alive: false, msg: '링크 만료' };
+              }
+              return { alive: null, msg: '확인 불가 (KIO 오류)' };
             }
           }
         } catch (e) {}
@@ -788,6 +840,9 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       if (hostname === 'gofile.io') {
         if (/this content does not exist|not found|content deleted/i.test(text)) {
           return { alive: false, msg: '링크 만료' };
+        }
+        if (/gofile needs javascript to run|please enable javascript/i.test(text)) {
+          return { alive: null, msg: '확인 불가 (동적 페이지)' };
         }
         return { alive: true, msg: '링크 정상' };
       }
@@ -807,6 +862,9 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       if (hostname === 'transfer.it') {
         if (/이런, 이 전송을 찾을 수 없습니다|transfer not found|expired/i.test(text)) {
           return { alive: false, msg: '링크 만료' };
+        }
+        if (/secureboot\.js/i.test(text) && /<title>\s*Transfer\.it\s*<\/title>/i.test(text)) {
+          return { alive: null, msg: '확인 불가 (동적 페이지)' };
         }
         return { alive: true, msg: '링크 정상' };
       }
@@ -848,6 +906,9 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       if (hostname === 'mega.nz') {
         if (url.includes('#P!')) {
           return { alive: null, msg: '비번 보호 링크' };
+        }
+        if (/File on MEGA/i.test(text) && /secureboot\.js|id=["']startholder/i.test(text)) {
+          return { alive: null, msg: '확인 불가 (동적 페이지)' };
         }
         return { alive: true, msg: '링크 정상' };
       }
@@ -1022,7 +1083,7 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
     }
 
     function esc(s) {
-      return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     }
 
     document.addEventListener('click', e => {
@@ -1094,8 +1155,6 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
     /* ================================================================
        DOM 탐색 및 교체
     ================================================================ */
-    const processedRaws = new Map();
-
     function processContentNode(node) {
       if (!node.parentNode) return;
       const raw = node.nodeValue;
@@ -1107,18 +1166,6 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
           if (anc.hasAttribute(DONE_ATTR) || anc.nodeName === 'A') return;
         }
         anc = anc.parentNode;
-      }
-
-      const key = raw.trim();
-      if (processedRaws.has(key)) {
-        const prev = processedRaws.get(key)?.deref();
-        if (prev && document.contains(prev) && prev.parentNode === node.parentNode) {
-          const h = document.createElement('span');
-          h.setAttribute(DONE_ATTR, ''); h.style.display = 'none'; h.textContent = raw;
-          node.parentNode.replaceChild(h, node);
-          return;
-        }
-        processedRaws.delete(key);
       }
 
       const hits = findAllMatches(raw);
@@ -1133,7 +1180,6 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       wrap.style.cssText = 'all:unset;display:contents;';
       wrap.appendChild(frag);
 
-      processedRaws.set(key, new WeakRef(wrap));
       node.parentNode.replaceChild(wrap, node);
     }
 
@@ -1165,21 +1211,10 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
 
       function applyMerge(els) {
         if (els.length < 2) return false;
-        const combined = els.map(e => (e.textContent||'').trim()).filter(Boolean).join('\n');
-        const stripped = combined.replace(/\s+/g, '');
-        let hits = findAllMatches(combined);
-        let src = combined;
-        if (!hits.length && stripped.length >= MIN_B64) {
-          const h2 = findAllMatches(stripped);
-          if (h2.length) { hits = h2; src = stripped; }
-        }
-        if (!hits.length) return false;
+        const merged = getFullB64Merge(els.map(e => e.textContent || ''));
+        if (!merged) return false;
 
-        let res = '', p = 0;
-        for (const { index, length, decoded } of hits) {
-          res += src.slice(p, index) + decoded; p = index + length;
-        }
-        res += src.slice(p);
+        const res = merged.hit.decoded;
 
         const wrap = document.createElement('span');
         wrap.setAttribute(DONE_ATTR, '');
@@ -1197,7 +1232,9 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
         const flushRun = () => { if (run.length >= 2) applyMerge(run); run = []; };
         for (const ch of Array.from(parent.children)) {
           const txt = (ch.textContent || '').trim();
-          const isB64 = txt.replace(/\s/g, '').length >= MIN_B64 && !/[가-힣]/.test(txt) && !ch.querySelector('img, button');
+          const hasBlockChild = Array.from(ch.children).some(c => BLOCK.has(c.nodeName));
+          const isB64 = !hasBlockChild && txt.length >= MIN_B64 && !/\s/.test(txt) &&
+            /^[A-Za-z0-9+/=_-]+$/.test(txt) && !/[가-힣]/.test(txt) && !ch.querySelector('img, button');
           if (BLOCK.has(ch.nodeName) && !ch.querySelector('[' + DONE_ATTR + ']') && isB64) {
             run.push(ch);
           } else {
@@ -1285,7 +1322,6 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       if (cur !== _lastUrl) {
         _lastUrl = cur;
         if (IS_KONE) {
-          processedRaws.clear();
           mountHeaderBtn();
           schedule();
         }
