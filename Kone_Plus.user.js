@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Kone Plus
 // @namespace    https://github.com/ProofPage/Kone-Plus
-// @version      3.3.0
-// @description  Base64 decoder for kone.gg and password auto-fill for file hosts (kio, mega, pikpak, gofile, transfer, linkenc, etc.)
+// @version      3.3.1
+// @description  Base64 decoder for kone.gg and password auto-fill for file hosts (kio, mega, terabox, pikpak, gofile, transfer, linkenc, etc.)
 // @author       Page
 // @homepageURL  https://github.com/ProofPage/Kone-Plus
 // @supportURL   https://github.com/ProofPage/Kone-Plus/issues
@@ -24,6 +24,14 @@
 // @match        *://linkenc.net/*
 // @match        *://*.linkenc.net/*
 // @match        *://pteo.paranoiaworks.mobi/*
+// @match        *://terabox.com/*
+// @match        *://*.terabox.com/*
+// @match        *://1024tera.com/*
+// @match        *://*.1024tera.com/*
+// @match        *://4funbox.com/*
+// @match        *://*.4funbox.com/*
+// @match        *://terabox.app/*
+// @match        *://*.terabox.app/*
 // @match        *://docs.google.com/*
 // @match        *://drive.google.com/*
 // @run-at       document-start
@@ -71,8 +79,8 @@
         mode: 'kio',
       },
       'mega.nz': {
-        inputSel: 'input[name="decrypt-link"], #password-decrypt-input',
-        btnSel: 'button.decrypt-button, .mega-component.decrypt-button',
+        inputSel: 'input[name="decrypt-link"], #password-decrypt-input, .decrypt-link-input input, input.mega-input.decrypt-link',
+        btnSel: 'button.decrypt-button, .mega-component.decrypt-button, button.mega-button.decrypt-link-button, .decrypt-button',
         errorPat: [/invalid password/i, /incorrect/i, /wrong password/i, /암호가 틀렸/, /잘못된 암호/],
         mode: 'generic', triggerDelay: 2500, btnDelay: 500,
       },
@@ -114,6 +122,30 @@
         btnSel: 'input[type="button"][value="Decrypt Link"], input.btnLight[onclick*="doDecryption"]',
         mode: 'linkenc', triggerDelay: 800,
       },
+      'terabox.com': {
+        inputSel: 'input[placeholder*="비밀번호"], input[placeholder*="password" i], input[type="password"], .share-pwd input, .input-password input',
+        btnSel: 'button[class*="confirm"], button[class*="submit"], button[class*="verify"], .btn-confirm',
+        errorPat: [/incorrect password/i, /wrong password/i, /invalid password/i, /비밀번호가 틀렸/, /비밀번호가 일치하지/, /패스코드/, /올바르지/],
+        mode: 'generic', triggerDelay: 1500, btnDelay: 500,
+      },
+      '1024tera.com': {
+        inputSel: 'input[placeholder*="비밀번호"], input[placeholder*="password" i], input[type="password"], .share-pwd input, .input-password input',
+        btnSel: 'button[class*="confirm"], button[class*="submit"], button[class*="verify"], .btn-confirm',
+        errorPat: [/incorrect password/i, /wrong password/i, /invalid password/i, /비밀번호가 틀렸/, /비밀번호가 일치하지/, /패스코드/, /올바르지/],
+        mode: 'generic', triggerDelay: 1500, btnDelay: 500,
+      },
+      '4funbox.com': {
+        inputSel: 'input[placeholder*="비밀번호"], input[placeholder*="password" i], input[type="password"], .share-pwd input, .input-password input',
+        btnSel: 'button[class*="confirm"], button[class*="submit"], button[class*="verify"], .btn-confirm',
+        errorPat: [/incorrect password/i, /wrong password/i, /invalid password/i, /비밀번호가 틀렸/, /비밀번호가 일치하지/, /패스코드/, /올바르지/],
+        mode: 'generic', triggerDelay: 1500, btnDelay: 500,
+      },
+      'terabox.app': {
+        inputSel: 'input[placeholder*="비밀번호"], input[placeholder*="password" i], input[type="password"], .share-pwd input, .input-password input',
+        btnSel: 'button[class*="confirm"], button[class*="submit"], button[class*="verify"], .btn-confirm',
+        errorPat: [/incorrect password/i, /wrong password/i, /invalid password/i, /비밀번호가 틀렸/, /비밀번호가 일치하지/, /패스코드/, /올바르지/],
+        mode: 'generic', triggerDelay: 1500, btnDelay: 500,
+      },
     };
 
     function inspectSharePage() {
@@ -127,8 +159,14 @@
         'transfer.it': /이런, 이 전송을 찾을 수 없습니다/,
         'docs.google.com': /Sorry, the file you have requested does not exist|요청하신 파일이 존재하지 않습니다/i,
         'drive.google.com': /Sorry, the file you have requested does not exist|요청하신 파일이 존재하지 않습니다/i,
+        'mega.nz': /File cannot be accessed|Folder cannot be accessed|Invalid URL|was deleted or disabled by the (?:file|folder) owner/i,
+        'terabox.com': /해당 콘텐츠는 삭제되었습니다|콘텐츠를 찾을 수 없습니다|share (?:has )?(?:expired|been deleted)|content (?:has been|was) deleted|we can’t find the page you’re looking for|cannot find the page/i,
+        '1024tera.com': /해당 콘텐츠는 삭제되었습니다|콘텐츠를 찾을 수 없습니다|share (?:has )?(?:expired|been deleted)|content (?:has been|was) deleted|we can’t find the page you’re looking for|cannot find the page/i,
+        '4funbox.com': /해당 콘텐츠는 삭제되었습니다|콘텐츠를 찾을 수 없습니다|share (?:has )?(?:expired|been deleted)|content (?:has been|was) deleted|we can’t find the page you’re looking for|cannot find the page/i,
+        'terabox.app': /해당 콘텐츠는 삭제되었습니다|콘텐츠를 찾을 수 없습니다|share (?:has )?(?:expired|been deleted)|content (?:has been|was) deleted|we can’t find the page you’re looking for|cannot find the page/i,
       };
       if (expired[host]?.test(text)) return { alive: false, msg: '링크 만료 또는 삭제' };
+      if (isTeraHost(host) && /\/error\/404\.html/i.test(location.pathname)) return { alive: false, msg: '링크 만료 또는 삭제' };
       if (/checking your browser|verify you are human|just a moment/i.test(text)) return null;
       if (host === 'docs.google.com' && document.querySelector('.kix-appview-editor')?.getClientRects().length) {
         return { alive: true, msg: '문서 열림' };
@@ -136,6 +174,12 @@
       if (host === 'mega.nz' && /^\/file\/[^/]+/.test(location.pathname) &&
           [...document.querySelectorAll('.filename')].some(el => el.getClientRects().length && el.textContent.trim())) {
         return { alive: true, msg: '공유 파일 확인됨' };
+      }
+      if (isTeraHost(host) && /\/sharing\/link/i.test(location.href) &&
+          /\b저장\b|저장하기|다운로드|download|share_info|shareInfo/i.test(text) &&
+          !/해당 콘텐츠는 삭제되었습니다|콘텐츠를 찾을 수 없습니다/i.test(text) &&
+          (document.querySelector('[class*="file-list"], [class*="fileList"], [class*="share-list"], [class*="shareList"], .list-item') || /"list"\s*:\s*\[/.test(document.body?.innerHTML || ''))) {
+        return { alive: true, msg: '공유 파일 목록 확인됨' };
       }
       if (host === 'workupload.com' && /^\/file\/[^/]+/.test(location.pathname) &&
           [...document.querySelectorAll('a[href]')].some(el => {
@@ -189,6 +233,9 @@
       try { const m = location.pathname.match(/^\/s\/([^/?#]+)/); return m ? m[1] : null; }
       catch (e) { return null; }
     }
+    function isTeraHost(h) {
+      return /^(?:www\.)?(?:terabox\.com|1024tera\.com|4funbox\.com|terabox\.app)$/i.test(h || '');
+    }
     function _kchKey(u) {
       try {
         const x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u);
@@ -206,7 +253,32 @@
           const id = x.pathname.match(/^\/s\/([^/]+)/)?.[1];
           if (id) return 'https://mypikpak.com/s/' + id;
         }
-        if ((xh === 'mega.nz' && x.hash) || xh === 'jstrieb.github.io') {
+        if (isTeraHost(xh)) {
+          // Terabox aliases: /s/1<id> and /sharing/link?surl=<id> are the same share.
+          const m = x.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?s\/1([A-Za-z0-9_-]+)/i);
+          let surl = m ? m[1] : null;
+          if (!surl && /\/sharing\/link/i.test(x.pathname)) {
+            const raw = x.searchParams.get('surl') || '';
+            surl = raw ? raw.replace(/^1(?=[A-Za-z0-9_-]{6,}$)/, '') : null;
+          }
+          if (surl) return 'https://terabox.com/sharing/link?surl=' + surl;
+        }
+        if (xh === 'mega.nz') {
+          // Legacy #!<id>!<key> and #F!#<key> links map onto current /file and /folder forms.
+          if (/^#(?:!|F!|P!)/.test(x.hash)) {
+            const legacy = x.hash.slice(1);
+            const isFolder = legacy.startsWith('F!');
+            const isProtected = legacy.startsWith('P!');
+            const body = legacy.slice(isFolder || isProtected ? 2 : 1);
+            const id = body.split('!')[0];
+            if (id) {
+              const base = 'https://mega.nz/' + (isFolder ? 'folder' : 'file') + '/' + id;
+              return isProtected ? base + '#P!' + body.slice(id.length + 1) : base;
+            }
+          }
+          return 'https://mega.nz' + x.pathname + x.hash;
+        }
+        if (xh === 'jstrieb.github.io') {
           return 'https://' + xh + x.pathname + x.hash;
         }
         return x.origin + x.pathname;
@@ -659,7 +731,7 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
       // Meaningful content: contains Korean, URL, supported host domain, or readable sentence
       const hasKorean = /[가-힣]/.test(str);
       const hasUrl = /(?:https?:\/\/|www\.)\S/i.test(str);
-      const hasHost = /\b(kio\.ac|kiosk\.ac|mega\.nz|gofile\.io|mypikpak\.com|transfer\.it|workupload\.com|uploadnow\.io|jstrieb\.github\.io|docs\.google\.com|drive\.google\.com)\b/i.test(str);
+      const hasHost = /\b(kio\.ac|kiosk\.ac|mega\.nz|gofile\.io|mypikpak\.com|transfer\.it|workupload\.com|uploadnow\.io|jstrieb\.github\.io|linkenc\.net|terabox\.com|1024tera\.com|4funbox\.com|terabox\.app|docs\.google\.com|drive\.google\.com)\b/i.test(str);
       if (hasKorean || hasUrl || hasHost) return true;
 
       // If it's plain text, avoid single English words that happen to decode into weird ASCII
@@ -783,6 +855,94 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
     ================================================================ */
     const _linkCheckCache = new Map();
     const _linkRequests = new Map();
+
+    function megaTargetInfo(url) {
+      try {
+        const u = new URL(url);
+        if (u.hostname.replace(/^www\./, '') !== 'mega.nz') return null;
+        const p = u.pathname.match(/^\/(file|folder|embed)\/([A-Za-z0-9_-]+)/);
+        if (p) return { id: p[2], folder: p[1] === 'folder', protected: /^#P!/i.test(u.hash) };
+        const h = u.hash.match(/^#(?:F!|P!|!)([A-Za-z0-9_-]+)/);
+        if (h) return { id: h[1], folder: /^#F!/i.test(u.hash), protected: /^#P!/i.test(u.hash) };
+      } catch (e) {}
+      return null;
+    }
+
+    function classifyMegaApi(url, response) {
+      const text = response.responseText || '';
+      let data;
+      try { data = JSON.parse(text); } catch (e) { return { alive: null, msg: '확인 불가 (MEGA 응답)' }; }
+      const item = Array.isArray(data) ? data[0] : data;
+      if (item === -9) return { alive: false, msg: '링크 만료' };
+      if (item === -15) return { alive: false, msg: '링크 만료' };
+      if (item === -16) return { alive: null, msg: '확인 불가 (한도 초과)' };
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        if (Array.isArray(item.f) || Array.isArray(item.fs)) return { alive: true, msg: '링크 정상' };
+        if (typeof item.g === 'string' || typeof item.at === 'string' || typeof item.s === 'number') {
+          return url.includes('#P!') || megaTargetInfo(url)?.protected
+            ? { alive: true, msg: '정상 (비번 필요)' }
+            : { alive: true, msg: '링크 정상' };
+        }
+      }
+      return { alive: null, msg: '확인 불가 (MEGA 응답)' };
+    }
+
+    function megaApiRequest(url) {
+      const info = megaTargetInfo(url);
+      if (!info) return null;
+      const payload = info.folder
+        ? [{ a: 'f', c: 1, r: 1, ssl: 0 }]
+        : [{ a: 'g', p: info.id, ssl: 0 }];
+      return {
+        method: 'POST',
+        url: 'https://g.api.mega.co.nz/cs?id=0&app=webclient',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        data: JSON.stringify(payload),
+      };
+    }
+
+    function teraShareId(url) {
+      try {
+        const x = new URL(url);
+        if (!isTeraHost(x.hostname.replace(/^www\./, ''))) return null;
+        const m = x.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?s\/1([A-Za-z0-9_-]+)/i);
+        if (m) return m[1];
+        if (/\/sharing\/link/i.test(x.pathname)) {
+          const raw = x.searchParams.get('surl') || '';
+          return raw ? raw.replace(/^1(?=[A-Za-z0-9_-]{6,}$)/, '') : null;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    function teraApiBase(url) {
+      try {
+        const x = new URL(url);
+        // API endpoints live at the site root, independent of the /<lang>/ UI prefix.
+        return x.protocol + '//' + x.host + '/';
+      } catch (e) { return 'https://www.terabox.com/'; }
+    }
+
+    function classifyTeraApi(response) {
+      const text = response.responseText || '';
+      let data;
+      try { data = JSON.parse(text); } catch (e) { return { alive: null, msg: '확인 불가 (TeraBox 응답)' }; }
+      const errno = Number(data.errno);
+      if (errno === 105 || errno === 140 || errno === -7 || errno === 113 || errno === 115 || errno === 2) {
+        return { alive: false, msg: '링크 만료' };
+      }
+      if (errno === 0 || (data && data.list) || (data && data.shareinfo && data.errno === undefined)) {
+        const info = data.shareinfo || data.shareInfo || data.data || data;
+        if (info && (Number(info.pwd) === 1 || info.need_passcode || info.is_need_passcode || info.pwd === true)) {
+          return { alive: true, msg: '정상 (비번 필요)' };
+        }
+        return { alive: true, msg: '링크 정상' };
+      }
+      if (errno === 400002 || errno === 400003 || errno === 400000) {
+        return { alive: null, msg: '확인 불가 (접근 제한)' };
+      }
+      return { alive: null, msg: '확인 불가 (TeraBox 오류)' };
+    }
 
     function classifyDirectResponse(hostname, url, response) {
       if ([404, 410].includes(response.status)) {
@@ -917,13 +1077,30 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
 
       // Mega
       if (hostname === 'mega.nz') {
-        if (url.includes('#P!')) {
-          return { alive: null, msg: '비번 보호 링크' };
+        // The MEGA HTML is only a JS app shell; real status comes from the
+        // public API (see checkMegaLink).  Recognise the rendered error page
+        // as an additional safety net.
+        if (/File cannot be accessed|Folder cannot be accessed|cannot be accessed|Invalid URL|was deleted or disabled by the (?:file|folder) owner/i.test(text)) {
+          return { alive: false, msg: '링크 만료' };
         }
-        if (/File on MEGA/i.test(text) && /secureboot\.js|id=["']startholder/i.test(text)) {
+        return { alive: null, msg: '확인 불가 (동적 페이지)' };
+      }
+
+      // TeraBox / 1024tera / 4funbox / terabox.app
+      if (isTeraHost(hostname)) {
+        if (/해당 콘텐츠는 삭제되었습니다|이(?:나|미)슈어입니다|콘텐츠가 삭제되었습니다|콘텐츠를 찾을 수 없습니다|share (?:has )?(?:expired|been deleted)|content (?:has been|was) deleted|content not found|link has expired/i.test(text)) {
+          return { alive: false, msg: '링크 만료' };
+        }
+        if (/\/error\/404\.html|\b404\b[\s\S]{0,80}find the page|cannot find the page/i.test(url + ' ' + text)) {
+          return { alive: false, msg: '링크 만료' };
+        }
+        if (/sharing\/link|share\/link/i.test(url) && /"shareInfo"\s*:\s*\{\s*\}/.test(text)) {
           return { alive: null, msg: '확인 불가 (동적 페이지)' };
         }
-        return { alive: true, msg: '링크 정상' };
+        if (/\/sharing\/link|\/s\/1/.test(url) && /passcode|비밀번호|password/i.test(text)) {
+          return { alive: true, msg: '정상 (비번 필요)' };
+        }
+        return { alive: null, msg: '확인 불가 (동적 페이지)' };
       }
 
       return { alive: true, msg: '링크 정상' };
@@ -1036,6 +1213,67 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
         }
         finish(fallbackInfo);
       };
+
+      // MEGA: public status API instead of scraping the JS app shell.
+      const megaReq = (h === 'mega.nz') ? megaApiRequest(url) : null;
+      if (megaReq) {
+        try {
+          GM_xmlhttpRequest({
+            method: megaReq.method,
+            url: megaReq.url,
+            data: megaReq.data,
+            timeout: 10000,
+            headers: megaReq.headers,
+            onload: response => {
+              const st = response ? response.status : 0;
+              if ((st === 0 || st === 429 || st >= 500) && job.attempt < MAX_LINK_RETRIES) {
+                retryOrFinish({ alive: null, msg: st ? `확인 불가 (HTTP ${st})` : '연결 실패' });
+                return;
+              }
+              if (!release()) return;
+              finish(classifyMegaApi(url, response));
+            },
+            onerror: () => retryOrFinish({ alive: null, msg: '연결 실패' }),
+            ontimeout: () => retryOrFinish({ alive: null, msg: '응답 없음' }),
+            onabort: () => { if (!release()) return; finish({ alive: null, msg: '조회 중단' }); },
+          });
+        } catch (e) {
+          if (!release()) return;
+          finish({ alive: null, msg: '확인 불가' });
+        }
+        return;
+      }
+
+      // TeraBox-family hosts: public shorturlinfo API.
+      const teraId = teraShareId(url);
+      if (teraId) {
+        const base = teraApiBase(url);
+        const apiUrl = base + 'api/shorturlinfo?shorturl=' + encodeURIComponent('1' + teraId) + '&root=1&web=1';
+        try {
+          GM_xmlhttpRequest({
+            method: 'GET',
+            url: apiUrl,
+            timeout: 10000,
+            headers: { 'Accept': 'application/json, text/plain, */*' },
+            onload: response => {
+              const st = response ? response.status : 0;
+              if ((st === 0 || st === 429 || st >= 500) && job.attempt < MAX_LINK_RETRIES) {
+                retryOrFinish({ alive: null, msg: st ? `확인 불가 (HTTP ${st})` : '연결 실패' });
+                return;
+              }
+              if (!release()) return;
+              finish(classifyTeraApi(response));
+            },
+            onerror: () => retryOrFinish({ alive: null, msg: '연결 실패' }),
+            ontimeout: () => retryOrFinish({ alive: null, msg: '응답 없음' }),
+            onabort: () => { if (!release()) return; finish({ alive: null, msg: '조회 중단' }); },
+          });
+        } catch (e) {
+          if (!release()) return;
+          finish({ alive: null, msg: '확인 불가' });
+        }
+        return;
+      }
 
       try {
         GM_xmlhttpRequest({
@@ -1362,7 +1600,8 @@ html.dark .bl-copy{border-right-color:rgba(255,255,255,.12);}
     const siteCfg = (
       (host === 'uploadnow.io' && !/^\/(?:f\/|(?:[a-z]{2}\/)?share(?:\/|$))/.test(location.pathname)) ||
       (host === 'mypikpak.com' && !/^\/s\//.test(location.pathname)) ||
-      (host === 'pteo.paranoiaworks.mobi' && !/^\/d(?:\/|$)/.test(location.pathname))
+      (host === 'pteo.paranoiaworks.mobi' && !/^\/d(?:\/|$)/.test(location.pathname)) ||
+      (isTeraHost(host) && !/\/sharing\/link|\/s\/1[^/]+/i.test(location.pathname + location.search))
     ) ? null : PW_SITES[host];
     if (siteCfg) {
       function normText(t) { return String(t||'').replace(/\s+/g,' ').trim(); }

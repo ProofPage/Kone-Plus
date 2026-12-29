@@ -2,7 +2,7 @@
 
 A powerful and lightweight userscript designed for **[kone.gg](https://kone.gg/)** and supported file hosting platforms. It automatically decodes Base64-encoded links in posts and comments, provides interactive link health status cards, and automates password entry across various file sharing services.
 
-Version **3.3.0** uses direct passive HTTP GET requests to check link status and password requirements without opening destination tabs or calling fragile proprietary backend APIs. When a host only returns a JavaScript app shell or bot challenge, the card reports `확인 불가` instead of guessing that the link is alive. LinkEnc / PTEO encrypted links are detected and decrypted client-side with the saved channel password.
+Version **3.3.1** checks link status without opening destination tabs. Most hosts use direct passive HTTP GET, while MEGA and TeraBox use their public share-status endpoints because their pages are JavaScript-only shells. When a host only returns an app shell or bot challenge, the card reports `확인 불가` instead of guessing that the link is alive. LinkEnc / PTEO encrypted links are detected and decrypted client-side with the saved channel password.
 
 ---
 
@@ -15,6 +15,7 @@ Version **3.3.0** uses direct passive HTTP GET requests to check link status and
 - **🔗 Passive Link Status (Direct Web Scraping / Non-API)**
   - **No Automatic Tabs**: Decoding and checking never open destination tabs or browser windows. Only manually clicking a link opens it.
   - **Direct URL Inspection (Non-API)**: Performs lightweight, direct background HTTP GET requests to the link's own URL rather than third-party backend API endpoints.
+  - **MEGA / TeraBox status**: MEGA files/folders are checked through MEGA's public read-only status endpoint (`g.api.mega.co.nz`), and TeraBox-family shares through `api/shorturlinfo`, so dead links are detected instead of showing the JS shell. Bot-verification or unknown responses stay `확인 불가`.
   - Parses response status codes and text/DOM patterns across all major file hosts (Gofile, KIO, UploadNow, Transfer.it, Workupload, Google Docs/Drive, MEGA, PikPak).
   - Identifies expired files (`링크 만료`), live shares (`링크 정상`), password requirements (`정상 (비번 필요)`), and permission barriers when the server response contains enough information. JavaScript-only pages and bot challenges are shown as `확인 불가` rather than a false green badge.
   - Color-coded status badges:
@@ -41,7 +42,8 @@ Version **3.3.0** uses direct passive HTTP GET requests to check link status and
 | :--- | :--- | :--- |
 | **KIO** | `kio.ac`, `kiosk.ac` | Direct collection status check, automated password attempt |
 | **Gofile** | `gofile.io` | Direct response check (JS-only shell shows `확인 불가`), automated folder unlock |
-| **Mega** | `mega.nz` | Direct response check (JS-only shell shows `확인 불가`), decryption password auto-entry |
+| **Mega** | `mega.nz` | Public API status check (`링크 정상` / `링크 만료` / password-protected), decryption password auto-entry |
+| **TeraBox** | `terabox.com`, `1024tera.com`, `4funbox.com`, `terabox.app` | Public API status check, expired/404 detection, password auto-entry |
 | **PikPak** | `mypikpak.com` | Direct share code status check, password auto-entry |
 | **Workupload** | `workupload.com` | Direct file status check (bot challenges show `확인 불가`), automated password form submission |
 | **Transfer.it** | `transfer.it` | Direct response check (JS-only shell shows `확인 불가`), dialog password auto-entry |

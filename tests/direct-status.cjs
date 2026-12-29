@@ -5,7 +5,9 @@ const source = fs.readFileSync(require('node:path').join(__dirname, '../Kone_Plu
 
 const start = source.indexOf('    function checkLink(');
 const classifier = source.slice(source.indexOf('    function classifyDirectResponse('), source.indexOf('    function setLinkState('));
-const code = classifier + source.slice(start, source.indexOf("    document.addEventListener('click'", start));
+const helpers = source.slice(source.indexOf('    function isTeraHost('), source.indexOf('    function _kchKey(')) +
+  source.slice(source.indexOf('    function megaTargetInfo('), source.indexOf('    function classifyDirectResponse('));
+const code = helpers + classifier + source.slice(start, source.indexOf("    document.addEventListener('click'", start));
 const card = { setAttribute() {}, classList: { remove() {}, add() {} }, querySelector() { return null; } };
 let state;
 let requestSent;
@@ -128,8 +130,15 @@ const cases = [
   ['mega.nz', 'https://mega.nz/file/abc#key', 200, '<html><head><title>File on MEGA</title></head><body><div id="startholder"></div><script src="/secureboot.js"></script></body></html>', null, '확인 불가 (동적 페이지)'],
   ['workupload.com', 'https://workupload.com/file/1', 200, 'workupload - Are you a human? Security Check Checking that you are not a robot.', null, '확인 불가 (보안 확인)'],
   ['mypikpak.com', 'https://mypikpak.com/s/x', 200, '공유 파일을 찾을 수 없습니다 need-passcode', false, '링크 만료'],
-  ['mega.nz', 'https://mega.nz/file/abc#P!key', 200, '<html>mega</html>', null, '비번 보호 링크'],
-  ['mega.nz', 'https://mega.nz/file/abc#key', 200, '<html>mega</html>', true, '링크 정상'],
+  // MEGA HTML is only a JS shell; the dedicated API check decides alive/protected.
+  ['mega.nz', 'https://mega.nz/file/abc#P!key', 200, '<html>mega</html>', null, '확인 불가 (동적 페이지)'],
+  ['mega.nz', 'https://mega.nz/file/abc#key', 200, '<html>mega</html>', null, '확인 불가 (동적 페이지)'],
+  ['mega.nz', 'https://mega.nz/file/abc#key', 200, 'File cannot be accessed · The file was deleted or disabled by the file owner', false, '링크 만료'],
+  ['terabox.com', 'https://www.terabox.com/korean/sharing/link?surl=abc', 200, '죄송합니다. 해당 콘텐츠는 삭제되었습니다.', false, '링크 만료'],
+  ['1024tera.com', 'https://www.1024tera.com/korean/sharing/link?surl=abc', 200, 'content has been deleted', false, '링크 만료'],
+  ['terabox.com', 'https://www.terabox.com/error/404.html', 200, 'we can’t find the page you’re looking for', false, '링크 만료'],
+  ['terabox.com', 'https://www.terabox.com/korean/sharing/link?surl=abc', 200, '{"shareInfo":{}}', null, '확인 불가 (동적 페이지)'],
+  ['terabox.com', 'https://www.terabox.com/korean/sharing/link?surl=abc', 200, '<div>비밀번호를 입력하세요</div>', true, '정상 (비번 필요)'],
 ];
 
 for (const [host, url, status, body, expectedAlive, expectedMsg] of cases) {
@@ -155,6 +164,45 @@ const kioProtected = context.classifyDirectResponse('kio.ac', 'https://kio.ac/c/
 });
 assert.equal(kioProtected.alive, true);
 assert.equal(kioProtected.msg, '정상 (비번 필요)');
+
+// 2-3. MEGA API response classification
+const check = (result, alive, msg) => {
+  assert.equal(result.alive, alive);
+  assert.equal(result.msg, msg);
+};
+check(context.classifyMegaApi('https://mega.nz/file/abc#key', { responseText: '[-9]' }), false, '링크 만료');
+check(context.classifyMegaApi('https://mega.nz/folder/abc#key', { responseText: '[-15]' }), false, '링크 만료');
+check(context.classifyMegaApi('https://mega.nz/file/abc#key', { responseText: '[{"g":"https://example/file","s":123}]' }), true, '링크 정상');
+check(context.classifyMegaApi('https://mega.nz/file/abc#P!key', { responseText: '[{"g":"https://example/file","s":123}]' }), true, '정상 (비번 필요)');
+check(context.classifyMegaApi('https://mega.nz/folder/abc#key', { responseText: '[{"f":[{"h":"x","p":"y","u":"z"}]}]' }), true, '링크 정상');
+assert.equal(context.classifyMegaApi('https://mega.nz/file/abc#key', { responseText: 'not json' }).alive, null);
+assert.equal(context.classifyMegaApi('https://mega.nz/file/abc#key', { responseText: '[-16]' }).alive, null);
+
+// MEGA API request routing: file -> g handler, folder -> f handler
+const megaFileReq = context.megaApiRequest('https://mega.nz/file/abc123#key');
+assert.equal(megaFileReq.method, 'POST');
+assert.match(megaFileReq.url, /g\.api\.mega\.co\.nz/);
+assert.deepEqual(JSON.parse(megaFileReq.data), [{ a: 'g', p: 'abc123', ssl: 0 }]);
+const megaFolderReq = context.megaApiRequest('https://mega.nz/folder/abc123#key');
+assert.deepEqual(JSON.parse(megaFolderReq.data), [{ a: 'f', c: 1, r: 1, ssl: 0 }]);
+assert.equal(context.megaApiRequest('https://example.com/file/abc'), null);
+
+// 2-4. TeraBox API response classification
+check(context.classifyTeraApi({ responseText: '{"errno":105}' }), false, '링크 만료');
+check(context.classifyTeraApi({ responseText: '{"errno":140}' }), false, '링크 만료');
+check(context.classifyTeraApi({ responseText: '{"errno":0,"shareinfo":{"pwd":0}}' }), true, '링크 정상');
+check(context.classifyTeraApi({ responseText: '{"errno":0,"shareinfo":{"pwd":1}}' }), true, '정상 (비번 필요)');
+check(context.classifyTeraApi({ responseText: '{"errno":0,"list":[{"name":"a"}]}' }), true, '링크 정상');
+assert.equal(context.classifyTeraApi({ responseText: 'not json' }).alive, null);
+assert.equal(context.classifyTeraApi({ responseText: '{"errno":400210,"errmsg":"need verify_v2"}' }).alive, null);
+
+// TeraBox share id parsing: /s/1<id> and sharing/link?surl=<id>
+assert.equal(context.teraShareId('https://www.terabox.com/s/1abcXYZ'), 'abcXYZ');
+assert.equal(context.teraShareId('https://www.terabox.com/korean/sharing/link?surl=abcXYZ'), 'abcXYZ');
+assert.equal(context.teraShareId('https://www.1024tera.com/sharing/link?surl=abcXYZ'), 'abcXYZ');
+assert.equal(context.teraShareId('https://www.terabox.app/s/1abcXYZ'), 'abcXYZ');
+assert.equal(context.teraShareId('https://example.com/s/1abc'), null);
+assert.equal(context.teraApiBase('https://www.terabox.com/korean/sharing/link?surl=abc'), 'https://www.terabox.com/');
 
 // 3. 소스코드 내 GM_openInTab 미존재 확인 (자동 탭 열림 방지 보장)
 assert.doesNotMatch(source, /GM_openInTab/);

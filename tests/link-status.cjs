@@ -5,6 +5,7 @@ const source = fs.readFileSync(require('node:path').join(__dirname, '../Kone_Plu
 const inspectStart = source.indexOf('    function inspectSharePage(');
 const inspect = source.slice(inspectStart, source.indexOf('    /* ===', inspectStart));
 const key = source.slice(source.indexOf('    function _kchKey('), source.indexOf('    function getChannelUrlMap('));
+const hostHelper = source.slice(source.indexOf('    function isTeraHost('), source.indexOf('    function _kchKey('));
 const cases = [
   ['kio.ac', '컬렉션을 찾을 수 없음', false],
   ['kio.ac', 'Kiosk File Sharing', null],
@@ -14,6 +15,11 @@ const cases = [
   ['gofile.io', '23 items\nPreview\nDownload', true],
   ['transfer.it', '이런, 이 전송을 찾을 수 없습니다', false],
   ['mega.nz', 'Just a moment', null],
+  ['mega.nz', 'File cannot be accessed', false],
+  ['mega.nz', 'Folder cannot be accessed', false],
+  ['terabox.com', '죄송합니다. 해당 콘텐츠는 삭제되었습니다.', false],
+  ['1024tera.com', 'content has been deleted', false],
+  ['terabox.com', '1024GB Cloud Storage', null],
   ['uploadnow.io', 'This folder is password protected : Password Unlock', true],
   ['uploadnow.io', 'This link is expired or invalid.', false],
   ['uploadnow.io', 'Shared folder\n0 folders, 4 files (86.5 GB)', true],
@@ -27,7 +33,7 @@ for (const [host, text, expected] of cases) {
     host, PW_SITES: {}, location: { pathname: '/d/test' },
     document: { body: { innerText: text }, querySelectorAll: () => [], querySelector: () => null },
   };
-  const actual = vm.runInNewContext(inspect + ';inspectSharePage();', context);
+  const actual = vm.runInNewContext(hostHelper + inspect + ';inspectSharePage();', context);
   assert.equal(actual?.alive ?? null, expected, host + ': ' + text);
   if (text === 'You need access') assert.equal(actual.msg, '접근 권한 필요');
 }
@@ -39,7 +45,7 @@ const publicDoc = {
     querySelectorAll: () => [],
   },
 };
-const publicResult = vm.runInNewContext(inspect + ';inspectSharePage();', publicDoc);
+const publicResult = vm.runInNewContext(hostHelper + inspect + ';inspectSharePage();', publicDoc);
 assert.equal(publicResult.alive, true);
 assert.equal(publicResult.msg, '문서 열림');
 for (const [host, selector, element] of [
@@ -50,10 +56,20 @@ for (const [host, selector, element] of [
     host, URL, PW_SITES: {}, location: { pathname: '/file/test', href: `https://${host}/file/test`, origin: `https://${host}` },
     document: { body: { innerText: '' }, querySelector: () => null, querySelectorAll: query => query === selector ? [element] : [] },
   };
-  assert.equal(vm.runInNewContext(inspect + ';inspectSharePage();', context).alive, true, host);
+assert.equal(vm.runInNewContext(hostHelper + inspect + ';inspectSharePage();', context).alive, true, host);
+}
+{
+  // TeraBox 404 page text is detected via error page wording
+  const context = {
+    host: 'terabox.com', URL, PW_SITES: {}, location: { pathname: '/error/404.html', href: 'https://www.terabox.com/error/404.html', origin: 'https://www.terabox.com' },
+    document: { body: { innerText: 'Error(404) | we can’t find the page you’re looking for' }, querySelector: () => null, querySelectorAll: () => [] },
+  };
+  const r = vm.runInNewContext(hostHelper + inspect + ';inspectSharePage();', context);
+  assert.equal(r.alive, false);
+  assert.match(r.msg, /만료/);
 }
 const context = { URL };
-vm.runInNewContext(key, context);
+vm.runInNewContext(hostHelper + key, context);
 assert.equal(context._kchKey('https://uploadnow.io/f/dtZbqC1'), context._kchKey('https://uploadnow.io/en/share?utm_source=dtZbqC1'));
 assert.notEqual(context._kchKey('https://uploadnow.io/en/share?utm_source=dtZbqC1'), context._kchKey('https://uploadnow.io/en/share?utm_source=dt3bqC2'));
 assert.equal(context._kchKey('https://kio.ac/c/test?x=1'), 'https://kio.ac/c/test');
@@ -61,6 +77,13 @@ assert.equal(context._kchKey('https://www.mypikpak.com/s/VO12345'), context._kch
 assert.equal(context._kchKey('https://mypikpak.com/s/VO12345/sub?s_code=1234'), 'https://mypikpak.com/s/VO12345');
 assert.equal(context._kchKey('https://www.mega.nz/file/abc#key'), context._kchKey('https://mega.nz/file/abc#key'));
 assert.equal(context._kchKey('https://mega.nz/file/abc#key'), 'https://mega.nz/file/abc#key');
+// MEGA legacy hash links map onto current path form
+assert.equal(context._kchKey('https://mega.nz/#!abc!key'), 'https://mega.nz/file/abc');
+assert.equal(context._kchKey('https://mega.nz/#F!folder!key'), 'https://mega.nz/folder/folder');
+assert.equal(context._kchKey('https://mega.nz/#P!abc!key'), 'https://mega.nz/file/abc#P!key');
+// TeraBox aliases and /s/ link share one key
+assert.equal(context._kchKey('https://www.terabox.com/s/1abcXYZ'), context._kchKey('https://www.1024tera.com/korean/sharing/link?surl=abcXYZ'));
+assert.equal(context._kchKey('https://www.terabox.com/s/1abcXYZ'), 'https://terabox.com/sharing/link?surl=abcXYZ');
 
 // 다중(2중) Base64 디코딩 검증
 const b64Start = source.indexOf('    const DEC_STRICT =');
@@ -75,4 +98,4 @@ assert.equal(
   b64Ctx.fullyDecode('aHR0cHM6Ly9teXBpa3Bhay5jb20vcy9WUDZnbW1NYW85TDNrZFVyQzk1WkZxVkRvMg=='),
   'https://mypikpak.com/s/VP6gmmMao9L3kdUrC95ZFqVDo2'
 );
-console.log(`${cases.length + 3} link status cases, 7 channel mapping checks, and 2 multi-layer Base64 checks passed`);
+console.log(`${cases.length + 3} link status cases, 12 channel mapping checks, and 2 multi-layer Base64 checks passed`);
